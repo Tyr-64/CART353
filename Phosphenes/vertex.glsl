@@ -1,13 +1,6 @@
-    attribute vec3 aPosition;
-    attribute vec2 aTexCoord;
-
-    varying vec2 pos;
-
+    attribute vec4 aVertexPosition;
+    uniform mat4 uModelViewMatrix;
+    uniform mat4 uProjectionMatrix;
     void main() {
-      pos = aTexCoord;
-
-      vec4 position = vec4(aPosition, 1.0);
-      position.xy = position.xy * 2. - 1.;
-
-      gl_Position = position;
+      gl_Position = uProjectionMatrix * uModelViewMatrix * aVertexPosition;
     }

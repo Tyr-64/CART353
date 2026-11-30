@@ -5,6 +5,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WebGL Shader</title>
+    <script type="importmap">
+        {
+          "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@v0.184.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@v0.184.0/examples/jsm/"
+          }
+        }
+        </script>
     <style>
         body,
         html {
@@ -20,8 +28,10 @@
 </head>
 
 <body>
-    <canvas id="glcanvas" width="600" height="600"></canvas>
-    <script src="main.js"></script>
+    <script src="main.js" type="module"></script>
+    <video controls>
+        <source src="/media/dashboardPXL.mp4">
+    </video>
 </body>
 
 </html>
