@@ -13,7 +13,7 @@ let animating = true;
 const video = document.createElement("video");
 video.setAttribute("width", "1280");
 video.setAttribute("height", "720");
-video.src = "/media/counterStrike.mp4";
+video.src = "/media/home.mp4";
 video.loop = true;
 video.play();
 const cellsVid = video;
@@ -125,6 +125,11 @@ vec3 grey (vec3 colorIn){
     return greyScale;
 }
 
+vec3 contrast (vec3 adjust, float contrast){
+    adjust.rgb = ((adjust.rgb - 0.5) * max(contrast, 0.)) + 0.5;
+    return adjust;
+}
+
 void main()
 {
     vec2  p = gl_FragCoord.xy / resolution.y;
@@ -145,9 +150,11 @@ void main()
     vec3 colr = sqrt(vr.yzw) * 1.0 - 0.8 * vr.x * step(p.y, 1.);
     vec3 colb = sqrt(vb.yzw) * 1.0 - 0.8 * vb.x * step(p.y, 1.);
     vec3 colRods = grey(sqrt(vRods.yzw) * 1.0 - 0.8 * vRods.x * step(p.y, 1.));
+    //colRods = vec3((colRods.r * smoothstep(0., .7, colRods.r)), (colRods.g * smoothstep(0., .7, colRods.g)), (colRods.b * smoothstep(0., .7, colRods.b)));
     //vec3 colr = sqrt(vr.yzw);
 
     vec3 col = (clamp(colg, vec3(0.), vec3(1.)) + clamp(colr, vec3(0.), vec3(1.)) + clamp(colb, vec3(0.), vec3(1.)));
+    col = contrast(col, mix(1., .8, length(spot)));
     col = (smoothstep(0., 8., baseScale) * BlendOverlay(colRods, col)) + (smoothstep(7., 0., baseScale) * col);
     //vec3 col = colg;
     //vec3 col = colRods;
