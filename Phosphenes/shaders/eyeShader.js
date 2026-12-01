@@ -2,6 +2,7 @@
  * @module eyeShader
  */
 
+
 /**
  * Full-screen copy shader pass.
  *
@@ -17,7 +18,8 @@ const eyeShader = {
 		'tDiffuse': { value: null },
 		'opacity': { value: 1.0 },
 		'resolution': { value: [1280, 720] },
-		'cones': { value: null }
+		'cones': { value: null },
+		'cellTex': { value: null }
 
 	},
 
@@ -40,6 +42,8 @@ const eyeShader = {
 		uniform vec2 resolution;
 
 		uniform vec2 cones[1000];
+
+		uniform sampler2D cellTex;
 
 		varying vec2 vUv;
 
