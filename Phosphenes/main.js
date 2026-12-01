@@ -62,6 +62,12 @@ const eyePass = new ShaderPass({
 
 		}`,
     fragmentShader: `
+    #define BlendOverlayf(base, blend) 	(base < 0.5 ? (2.0 * base * blend) : (1.0 - 2.0 * (1.0 - base) * (1.0 - blend)))
+    #define BlendOverlay(base, blend) 		Blend(base, blend, BlendOverlayf)
+    #define Blend(base, blend, funcf) 		vec3(funcf(base.r, blend.r), funcf(base.g, blend.g), funcf(base.b, blend.b))
+    #define BlendDarken				BlendDarkenf
+    #define BlendDarkenf(base, blend) 		min(blend, base)
+
     uniform sampler2D tDiffuse;
 
     uniform sampler2D cellTex;
@@ -70,13 +76,11 @@ const eyePass = new ShaderPass({
     
     uniform float iTime;
 
-    varying vec2 vUv;
-
     float hash1(float n) { return fract(sin(n) * 43758.5453); }
     vec2  hash2(vec2  p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
 
 // The parameter w controls the smoothness
-vec4 voronoi(in vec2 x, float scale, vec2 colorset, sampler2D tex, float contrast) {
+vec4 voronoi(in vec2 x, float scale, vec2 colorset, sampler2D tex) {
     vec2 n = floor(x);
     vec2 f = fract(x);
 
@@ -97,8 +101,9 @@ vec4 voronoi(in vec2 x, float scale, vec2 colorset, sampler2D tex, float contras
 
         // cell color
 		vec3 Startcol = texture(tex, vec2((offset.x/scale) / 1.78, (offset.y/scale))).rgb;
-        vec3 col = ((Startcol.rgb - 0.5) * max(contrast, 0.)) + 0.5;
-        Startcol = (col * step(1., colorset.x)) + (Startcol * step(colorset.x, 1.));
+        vec3 col;
+        //Startcol = (col * step(1., colorset.x)) + (Startcol * step(colorset.x, 1.));
+        
     col.g = clamp((step(.66, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.g;
     col.r = clamp((step(colorset.x, .66) * step(.33, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.r;
     col.b = clamp((step(colorset.x, .33) + step(1., colorset.x)), 0., 1.) * Startcol.b;
@@ -123,7 +128,6 @@ vec3 grey (vec3 colorIn){
 void main()
 {
     vec2  p = gl_FragCoord.xy / resolution.y;
-    float contrast = .2;
     vec2 spot = (2.0 * gl_FragCoord.xy - resolution.xy) / min(resolution.x, resolution.y);
     float c = 0.5 * resolution.x / resolution.y;
     float baseScale = 15. * length(spot) - 3.;
@@ -131,10 +135,10 @@ void main()
     scale = scale + step(baseScale, 5.) * 80.;
     scale = scale + step(baseScale, 3.) * 120.;
 	
-    vec4 vg = voronoi(scale * p, scale, vec2(0.70, 0.), cellTex, contrast);
-    vec4 vr = voronoi(scale * p, scale, vec2(0.50, 12.), cellTex, contrast);
-    vec4 vb = voronoi(scale * p, scale, vec2(.20, 22.), cellTex, contrast);
-    vec4 vRods = voronoi(80. * p, 80., vec2(2., 25.), cellTex, contrast);
+    vec4 vg = voronoi(scale * p, scale, vec2(0.70, 0.), cellTex);
+    vec4 vr = voronoi(scale * p, scale, vec2(0.50, 12.), cellTex);
+    vec4 vb = voronoi(scale * p, scale, vec2(.20, 22.), cellTex);
+    vec4 vRods = voronoi(80. * p, 80., vec2(2., 25.), cellTex);
 
     // gamma
     vec3 colg = sqrt(vg.yzw) * 1.0 - 0.8 * vg.x * step(p.y, 1.);
@@ -143,14 +147,11 @@ void main()
     vec3 colRods = grey(sqrt(vRods.yzw) * 1.0 - 0.8 * vRods.x * step(p.y, 1.));
     //vec3 colr = sqrt(vr.yzw);
 
-    vec3 col = (clamp(colg, vec3(0.), vec3(1.)) + clamp(colr, vec3(0.), vec3(1.)) + clamp(colb, vec3(0.), vec3(1.))) * colRods;
+    vec3 col = (clamp(colg, vec3(0.), vec3(1.)) + clamp(colr, vec3(0.), vec3(1.)) + clamp(colb, vec3(0.), vec3(1.)));
+    col = (smoothstep(0., 8., baseScale) * BlendOverlay(colRods, col)) + (smoothstep(7., 0., baseScale) * col);
     //vec3 col = colg;
     //vec3 col = colRods;
     //vec3 col =  clamp(colg, vec3(0.), vec3(1.));
-
-
-
-
 
     gl_FragColor = vec4(col, 1.0);
 }`
