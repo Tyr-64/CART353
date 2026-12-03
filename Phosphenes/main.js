@@ -13,7 +13,13 @@ const height = 720;
 
 let animating = true;
 
-const pixelData = new Float32Array(160000);
+//let arrays = [new Float32Array(10000), new Float32Array(10000), new Float32Array(10000), new Float32Array(10000), new Float32Array(10000), new Float32Array(10000)];
+const pixelData0 = new Float32Array(10000);
+const pixelData1 = new Float32Array(10000);
+const pixelData2 = new Float32Array(10000);
+const pixelData3 = new Float32Array(10000);
+const pixelData4 = new Float32Array(10000);
+const pixelData5 = new Float32Array(10000);
 
 
 
@@ -32,10 +38,33 @@ const DeltaTime = new THREE.Timer();
 const video = document.createElement("video");
 video.setAttribute("width", "1280");
 video.setAttribute("height", "720");
-video.src = "/media/outside.mp4";
+//video.src = "/media/counterStrike.mp4";
 video.loop = true;
 video.play();
 const cellsVid = video;
+document.body.appendChild(video);
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+
+    const constraints = { video: { width: 1280, height: 720, facingMode: 'user' } };
+
+    navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
+
+        // apply the stream to the video element used in the texture
+
+        video.srcObject = stream;
+        video.play();
+
+    }).catch(function (error) {
+
+        console.error('Unable to access the camera/webcam.', error);
+
+    });
+
+} else {
+
+    console.error('MediaDevices interface not available.');
+
+}
 const cellsTexture = new THREE.VideoTexture(cellsVid);
 
 const renderer = new THREE.WebGLRenderer();
@@ -147,7 +176,11 @@ vec4 voronoi(in vec2 x, float scale, vec2 colorset, sampler2D tex) {
     col.g = clamp((step(.66, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.g;
     col.r = clamp((step(colorset.x, .66) * step(.33, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.r;
     col.b = clamp((step(colorset.x, .33) + step(1., colorset.x)), 0., 1.) * Startcol.b;
-    col.rgb = contrast(col.rgb + (step(1., colorset.x) * 2. * col.rgb), 2.0);
+    col.rgb = contrast(col.rgb + (step(1., colorset.x) * 4. * col.rgb), 1.5);
+    //col.rgb = contrast(col.rgb + (step(colorset.x, 1.) * (col.rgb / 2.)), mix(2., 0.7, smoothstep(0.15, .3, sceneBright)));
+    //col.rgb = contrast((step(colorset.x, 1.) * smoothstep(0., smoothstep(0.15, .3, sceneBright), col.rgb) + smoothstep(0., smoothstep(0.15, .3, sceneBright), col.rgb)), mix(2., 1., smoothstep(0.15, .3, sceneBright)));
+    //col.rgb = contrast(smoothstep(vec3(smoothstep(0.5, 2., sceneBright)), vec3(1.), col.rgb), 0.5);
+    col.rgb = contrast(col.rgb * 2. * smoothstep(0.25, 0.4, sceneBright), mix(4., 0.5, smoothstep(0.15, .4, sceneBright)));
         // in linear space
         //col = col*col;
 
@@ -173,9 +206,10 @@ void main()
     vec2 spot = (2.0 * gl_FragCoord.xy - resolution.xy) / min(resolution.x, resolution.y);
     float c = 0.5 * resolution.x / resolution.y;
     float baseScale = 15. * length(spot) - 3.;
-    float scale = step(baseScale, 8.) * 30. + 14.;
+    float scale = 35.;
+    scale = scale + step(baseScale, 8.) * 20.;
     scale = scale + step(baseScale, 5.) * 80.;
-    scale = scale + step(baseScale, 3.) * 120.;
+    scale = scale + step(baseScale, 3.) * 100.;
 
     vec4 vg = voronoi(scale * p, scale, vec2(0.70, 0.), tDiffuse);
     vec4 vr = voronoi(scale * p, scale, vec2(0.50, 12.), tDiffuse);
@@ -193,9 +227,10 @@ void main()
 
     vec3 col = (clamp(colg, vec3(0.), vec3(1.)) + clamp(colr, vec3(0.), vec3(1.)) + clamp(colb, vec3(0.), vec3(1.)));
     float modScale = baseScale / sceneBright;
-    vec3 RodsAndCol = (smoothstep(0., 8., baseScale) * BlendHardLight(colRods, col)) + (smoothstep(7., 0., baseScale) * col);
-    col = mix(colRods, col, mix(0., 1.0, smoothstep(0.25, .5, sceneBright)));
-    //vec3 col = colg;
+    //vec3 RodsAndCol = (smoothstep(0., 8., baseScale) * BlendSoftLight(colRods, col)) + (smoothstep(7., 0., baseScale) * col);
+    vec3 RodsAndCol = BlendSoftLight(colRods, col);
+    col = mix(RodsAndCol, col, mix(0., 1.0, smoothstep(0.15, .5, sceneBright)));
+    //col = col;
     //vec3 col = colRods;
     //vec3 col =  clamp(colg, vec3(0.), vec3(1.));
 
@@ -272,6 +307,9 @@ eyeScene.add(eyePlane);
 const reader = new FileReader();
 
 let luminosity = 0;
+let lumSampleRate = 5;
+let lumSampleCount = 0;
+
 
 
 function animate(time) {
@@ -290,15 +328,26 @@ function animate(time) {
         //quad.material.map = renderTarget2.texture;
         eyePass.uniforms.tDiffuse.value = renderTarget2.texture;
         afterImagePass.uniforms.tOld.value = renderTarget.texture;
-        renderer.readRenderTargetPixels(renderTarget2, width / 2 - 100, height / 2 - 100, 200, 200, pixelData);
-        for (let i = 0; i <= 160000; i++) {
-            if (i % 4 != 0) {
-                luminosity += pixelData[i];
+        if (lumSampleCount % lumSampleRate == 0) {
+            renderer.readRenderTargetPixels(renderTarget2, width / 5, height / 3, 50, 50, pixelData0);
+            renderer.readRenderTargetPixels(renderTarget2, width / 2, height / 3, 50, 50, pixelData1);
+            renderer.readRenderTargetPixels(renderTarget2, width - width / 5, height / 3, 50, 50, pixelData2);
+            renderer.readRenderTargetPixels(renderTarget2, width / 5, height - height / 3, 50, 50, pixelData3);
+            renderer.readRenderTargetPixels(renderTarget2, width / 2, height - height / 3, 50, 50, pixelData4);
+            renderer.readRenderTargetPixels(renderTarget2, width - width / 5, height - height / 3, 50, 50, pixelData5);
+            for (let p = 0; p < 10000; p++) {
+                luminosity += pixelData0[p];
+                luminosity += pixelData1[p];
+                luminosity += pixelData2[p];
+                luminosity += pixelData3[p];
+                luminosity += pixelData4[p];
+                luminosity += pixelData5[p];
             }
+            luminosity = luminosity / 60000;
+            eyePass.uniforms.sceneBright.value = luminosity;
+            console.log(luminosity);
         }
-        luminosity = luminosity / 160000;
-        eyePass.uniforms.sceneBright.value = luminosity;
-        console.log(luminosity);
+        lumSampleCount++;
         frame += 0.000526;
         //console.log(frame);
         renderer.setRenderTarget(null);
