@@ -1,55 +1,84 @@
 "use strict";
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FlyControls } from 'three/addons/controls/FlyControls.js';
+import { FirstPersonControls } from 'three/addons/controls/FirstPersonControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { HalftoneShader } from 'three/addons/shaders/HalftoneShader.js';
 import { eyeShader } from '/shaders/eyeShader.js';
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-const cones = [];
+const width = 1280;
+const height = 720;
+
 let animating = true;
+
+const pixelData = new Float32Array(160000);
+
+
+
+
+
+const scene = new THREE.Scene();
+const darkBlue = new THREE.Color().setRGB(0, 0, 130);
+scene.background = darkBlue;
+
+const Pcamera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+const Ocamera = new THREE.OrthographicCamera(width / -2, width / 2, height / 2, height / - 2, 1, 1000);
+Ocamera.position.z = 2;
+
+const DeltaTime = new THREE.Timer();
+
 const video = document.createElement("video");
 video.setAttribute("width", "1280");
 video.setAttribute("height", "720");
-video.src = "/media/home.mp4";
+video.src = "/media/outside.mp4";
 video.loop = true;
 video.play();
 const cellsVid = video;
 const cellsTexture = new THREE.VideoTexture(cellsVid);
 
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize(width, height);
+document.body.appendChild(renderer.domElement);
+let ctx = renderer.domElement.getContext("2d");
+
+let renderTarget = new THREE.WebGLRenderTarget(width, height);
+let renderTarget2 = new THREE.WebGLRenderTarget(width, height, { minFilter: THREE.LinearFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, type: THREE.FloatType });
+const renderTarget3 = new THREE.WebGLRenderTarget(width, height);
+
 console.log(cellsTexture);
 
 
-const renderer = new THREE.WebGLRenderer();
-renderer.setSize(1280, 720);
-document.body.appendChild(renderer.domElement);
+const firstPerson = new FlyControls(Pcamera, renderer.domElement);
+firstPerson.movementSpeed = .05;
+//firstPerson.lookSpeed = 0.01;
+//firstPerson.mouseDragOn = true;
+firstPerson.dragToLook = true;
+//camera.position.set(0, 0, 5);
+//firstPerson.update();
 
 let geometry = new THREE.BoxGeometry(1, 1, 1);
 const material = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+// const renderMaterial = new THREE.MeshPhongMaterial({
+//     map: null,
+// });
 const cube = new THREE.Mesh(geometry, material);
 geometry = new THREE.ConeGeometry(5, 8, 16);
 const cone = new THREE.Mesh(geometry, material);
 scene.add(cube);
 scene.add(cone);
-
 cone.position.z = -10;
 cone.position.x = 3;
 
-camera.position.z = 5;
-
-
-const composer = new EffectComposer(renderer);
-
-const renderPass = new RenderPass(scene, camera);
-const eyePass = new ShaderPass({
+const eyePass = new THREE.ShaderMaterial({
     uniforms: {
-        'tDiffuse': { value: null },
+        'tDiffuse': { value: renderTarget2 },
         'opacity': { value: 1.0 },
         'resolution': { value: [1280, 720] },
         'cellTex': { value: cellsTexture },
-        'iTime': { value: 0.0 }
+        'iTime': { value: 0.0 },
+        'sceneBright': { value: 0.5 }
 
     },
     vertexShader: `
@@ -67,14 +96,25 @@ const eyePass = new ShaderPass({
     #define Blend(base, blend, funcf) 		vec3(funcf(base.r, blend.r), funcf(base.g, blend.g), funcf(base.b, blend.b))
     #define BlendDarken				BlendDarkenf
     #define BlendDarkenf(base, blend) 		min(blend, base)
+    #define BlendSoftLightf(base, blend) 	((blend < 0.5) ? (2.0 * base * blend + base * base * (1.0 - 2.0 * blend)) : (sqrt(base) * (2.0 * blend - 1.0) + 2.0 * base * (1.0 - blend)))
+    #define BlendSoftLight(base, blend) 	Blend(base, blend, BlendSoftLightf)
+    #define BlendHardLight(base, blend) 	BlendOverlay(blend, base)
+
 
     uniform sampler2D tDiffuse;
+
+    uniform float sceneBright;
 
     uniform sampler2D cellTex;
 
     uniform vec2 resolution;
-    
+
     uniform float iTime;
+
+    vec3 contrast (vec3 adjust, float contrast){
+    adjust.rgb = ((adjust.rgb - 0.5) * max(contrast, 0.)) + 0.5;
+    return adjust;
+}
 
     float hash1(float n) { return fract(sin(n) * 43758.5453); }
     vec2  hash2(vec2  p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
@@ -103,10 +143,11 @@ vec4 voronoi(in vec2 x, float scale, vec2 colorset, sampler2D tex) {
 		vec3 Startcol = texture(tex, vec2((offset.x/scale) / 1.78, (offset.y/scale))).rgb;
         vec3 col;
         //Startcol = (col * step(1., colorset.x)) + (Startcol * step(colorset.x, 1.));
-        
+
     col.g = clamp((step(.66, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.g;
     col.r = clamp((step(colorset.x, .66) * step(.33, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.r;
     col.b = clamp((step(colorset.x, .33) + step(1., colorset.x)), 0., 1.) * Startcol.b;
+    col.rgb = contrast(col.rgb + (step(1., colorset.x) * 2. * col.rgb), 2.0);
         // in linear space
         //col = col*col;
 
@@ -120,15 +161,11 @@ return m;
 }
 
 vec3 grey (vec3 colorIn){
-    vec3 greyScale = vec3((colorIn.r + colorIn.g + colorIn.b) / 3.);
-    //vec3 greyScale = colorIn;
+    vec3 greyScale = vec3(max(colorIn.r, max(colorIn.g, colorIn.b)));
     return greyScale;
 }
 
-vec3 contrast (vec3 adjust, float contrast){
-    adjust.rgb = ((adjust.rgb - 0.5) * max(contrast, 0.)) + 0.5;
-    return adjust;
-}
+
 
 void main()
 {
@@ -139,23 +176,25 @@ void main()
     float scale = step(baseScale, 8.) * 30. + 14.;
     scale = scale + step(baseScale, 5.) * 80.;
     scale = scale + step(baseScale, 3.) * 120.;
-	
-    vec4 vg = voronoi(scale * p, scale, vec2(0.70, 0.), cellTex);
-    vec4 vr = voronoi(scale * p, scale, vec2(0.50, 12.), cellTex);
-    vec4 vb = voronoi(scale * p, scale, vec2(.20, 22.), cellTex);
-    vec4 vRods = voronoi(80. * p, 80., vec2(2., 25.), cellTex);
+
+    vec4 vg = voronoi(scale * p, scale, vec2(0.70, 0.), tDiffuse);
+    vec4 vr = voronoi(scale * p, scale, vec2(0.50, 12.), tDiffuse);
+    vec4 vb = voronoi(scale * p, scale, vec2(.20, 22.), tDiffuse);
+    vec4 vRods = voronoi(80. * p, 80., vec2(2., 25.), tDiffuse);
 
     // gamma
     vec3 colg = sqrt(vg.yzw) * 1.0 - 0.8 * vg.x * step(p.y, 1.);
     vec3 colr = sqrt(vr.yzw) * 1.0 - 0.8 * vr.x * step(p.y, 1.);
     vec3 colb = sqrt(vb.yzw) * 1.0 - 0.8 * vb.x * step(p.y, 1.);
-    vec3 colRods = grey(sqrt(vRods.yzw) * 1.0 - 0.8 * vRods.x * step(p.y, 1.));
+    vec3 colRods = grey(sqrt(vRods.yzw) * 1.0 - .8 * vRods.x * step(p.y, 1.));
+    colRods = clamp(colRods, vec3(0.), vec3(1.));
     //colRods = vec3((colRods.r * smoothstep(0., .7, colRods.r)), (colRods.g * smoothstep(0., .7, colRods.g)), (colRods.b * smoothstep(0., .7, colRods.b)));
     //vec3 colr = sqrt(vr.yzw);
 
     vec3 col = (clamp(colg, vec3(0.), vec3(1.)) + clamp(colr, vec3(0.), vec3(1.)) + clamp(colb, vec3(0.), vec3(1.)));
-    col = contrast(col, mix(1., .8, length(spot)));
-    col = (smoothstep(0., 8., baseScale) * BlendOverlay(colRods, col)) + (smoothstep(7., 0., baseScale) * col);
+    float modScale = baseScale / sceneBright;
+    vec3 RodsAndCol = (smoothstep(0., 8., baseScale) * BlendHardLight(colRods, col)) + (smoothstep(7., 0., baseScale) * col);
+    col = mix(colRods, col, mix(0., 1.0, smoothstep(0.25, .5, sceneBright)));
     //vec3 col = colg;
     //vec3 col = colRods;
     //vec3 col =  clamp(colg, vec3(0.), vec3(1.));
@@ -163,9 +202,54 @@ void main()
     gl_FragColor = vec4(col, 1.0);
 }`
 });
-// eyePass.uniforms.cones.value = cones;
-composer.addPass(renderPass);
-composer.addPass(eyePass);
+const afterImagePass = new THREE.ShaderMaterial({
+    uniforms: {
+
+        'damp': { value: .96 },
+        'tOld': { value: renderTarget },
+        'tDiffuse': { value: cellsTexture }
+
+    },
+    vertexShader: /* glsl */`
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vUv = uv;
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+		}`,
+    fragmentShader: /* glsl */`
+
+		uniform float damp;
+
+		uniform sampler2D tOld;
+		uniform sampler2D tDiffuse;
+
+		varying vec2 vUv;
+
+		vec4 when_gt( vec4 x, float y ) {
+
+			return max( sign( x - y ), 0.0 );
+
+		}
+
+		void main() {
+
+			//vec4 texelOld = texture2D( tOld, vUv );
+			vec4 texelNew = texture2D( tDiffuse, vUv);
+
+			//texelOld *= damp * when_gt( texelOld, 0.1 );
+
+			//gl_FragColor = max(texelNew, texelOld);
+            gl_FragColor = texelNew;
+
+		}`
+
+
+});
+
 document.addEventListener("mousedown", function (e) {
     animating = false;
 });
@@ -173,21 +257,58 @@ document.addEventListener("mouseup", function (e) {
     animating = true;
 });
 
+let frame = 0;
+
+let bufferScene = new THREE.Scene();
+let finalMaterial = new THREE.MeshBasicMaterial({ map: renderTarget2.texture });
+let plane = new THREE.PlaneGeometry(width, height);
+let bufferObject = new THREE.Mesh(plane, afterImagePass);
+bufferScene.add(bufferObject);
+let quad = new THREE.Mesh(plane, finalMaterial);
+scene.add(quad);
+let eyeScene = new THREE.Scene();
+let eyePlane = new THREE.Mesh(plane, eyePass);
+eyeScene.add(eyePlane);
+const reader = new FileReader();
+
+let luminosity = 0;
+
+
 function animate(time) {
-    eyePass.uniforms.iTime.value = Math.random();
-    cube.rotation.x = time / 2000;
     if (animating == true) {
-        composer.render();
+        //DeltaTime.update();
+        eyePass.uniforms.iTime.value = frame;
+        //console.log(DeltaTime.getDelta());
+        renderer.setRenderTarget(renderTarget2);
+        renderer.render(bufferScene, Ocamera);
+        //let imageData = ctx.getImageData(0, 0, width, height);
+        //console.log(ctx);
+
+        let t = renderTarget;
+        renderTarget = renderTarget2;
+        renderTarget2 = t;
+        //quad.material.map = renderTarget2.texture;
+        eyePass.uniforms.tDiffuse.value = renderTarget2.texture;
+        afterImagePass.uniforms.tOld.value = renderTarget.texture;
+        renderer.readRenderTargetPixels(renderTarget2, width / 2 - 100, height / 2 - 100, 200, 200, pixelData);
+        for (let i = 0; i <= 160000; i++) {
+            if (i % 4 != 0) {
+                luminosity += pixelData[i];
+            }
+        }
+        luminosity = luminosity / 160000;
+        eyePass.uniforms.sceneBright.value = luminosity;
+        console.log(luminosity);
+        frame += 0.000526;
+        //console.log(frame);
+        renderer.setRenderTarget(null);
+        renderer.render(eyeScene, Ocamera);
     }
 
+
 }
+//renderer.render(scene, camera);
 renderer.setAnimationLoop(animate);
-
-function generateCones(amount) {
-    for (let i = 0; i < amount; i++) {
-        cones.push((Math.random() * (2.0 + 2.0) - 2.0), (Math.random() * (1.0 + 1.0) - 1.0));
-    }
-}
 
 
 // main();
