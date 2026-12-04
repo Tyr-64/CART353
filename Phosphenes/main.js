@@ -14,12 +14,15 @@ const height = 720;
 let animating = true;
 
 //let arrays = [new Float32Array(10000), new Float32Array(10000), new Float32Array(10000), new Float32Array(10000), new Float32Array(10000), new Float32Array(10000)];
-const pixelData0 = new Float32Array(10000);
-const pixelData1 = new Float32Array(10000);
-const pixelData2 = new Float32Array(10000);
-const pixelData3 = new Float32Array(10000);
-const pixelData4 = new Float32Array(10000);
-const pixelData5 = new Float32Array(10000);
+const pixelData0 = new Float32Array(6400);
+const pixelData1 = new Float32Array(6400);
+const pixelData2 = new Float32Array(6400);
+const pixelData3 = new Float32Array(6400);
+const pixelData4 = new Float32Array(6400);
+const pixelData5 = new Float32Array(6400);
+const pixelData6 = new Float32Array(6400);
+const pixelData7 = new Float32Array(6400);
+const pixelData8 = new Float32Array(6400);
 
 
 
@@ -38,33 +41,33 @@ const DeltaTime = new THREE.Timer();
 const video = document.createElement("video");
 video.setAttribute("width", "1280");
 video.setAttribute("height", "720");
-//video.src = "/media/counterStrike.mp4";
+video.src = "/media/HD2.mp4";
 video.loop = true;
 video.play();
 const cellsVid = video;
-document.body.appendChild(video);
-if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+//document.body.appendChild(video);
 
-    const constraints = { video: { width: 1280, height: 720, facingMode: 'user' } };
 
-    navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
+navigator.mediaDevices.enumerateDevices();
 
-        // apply the stream to the video element used in the texture
+const constraints = { video: { deviceID: { exact: '28b7e03c5dcdf56f837da7991b70f22fbfe21eb036f80c94fd667f5a6a3a0cbf' } } };
 
-        video.srcObject = stream;
-        video.play();
+// navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
 
-    }).catch(function (error) {
+//     // apply the stream to the video element used in the texture
 
-        console.error('Unable to access the camera/webcam.', error);
+//     video.srcObject = stream;
+//     video.play();
+// });
 
-    });
+navigator.mediaDevices.getDisplayMedia().then(function (stream) {
 
-} else {
+    // apply the stream to the video element used in the texture
 
-    console.error('MediaDevices interface not available.');
+    video.srcObject = stream;
+    video.play();
+});
 
-}
 const cellsTexture = new THREE.VideoTexture(cellsVid);
 
 const renderer = new THREE.WebGLRenderer();
@@ -176,11 +179,11 @@ vec4 voronoi(in vec2 x, float scale, vec2 colorset, sampler2D tex) {
     col.g = clamp((step(.66, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.g;
     col.r = clamp((step(colorset.x, .66) * step(.33, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.r;
     col.b = clamp((step(colorset.x, .33) + step(1., colorset.x)), 0., 1.) * Startcol.b;
-    col.rgb = contrast(col.rgb + (step(1., colorset.x) * 4. * col.rgb), 1.5);
+    col.rgb = (col.rgb * step(colorset.x, 1.)) + step(1., colorset.x) * contrast(col.rgb + contrast((6. * col.rgb), .5), 5.8);
     //col.rgb = contrast(col.rgb + (step(colorset.x, 1.) * (col.rgb / 2.)), mix(2., 0.7, smoothstep(0.15, .3, sceneBright)));
     //col.rgb = contrast((step(colorset.x, 1.) * smoothstep(0., smoothstep(0.15, .3, sceneBright), col.rgb) + smoothstep(0., smoothstep(0.15, .3, sceneBright), col.rgb)), mix(2., 1., smoothstep(0.15, .3, sceneBright)));
     //col.rgb = contrast(smoothstep(vec3(smoothstep(0.5, 2., sceneBright)), vec3(1.), col.rgb), 0.5);
-    col.rgb = contrast(col.rgb * 2. * smoothstep(0.25, 0.4, sceneBright), mix(4., 0.5, smoothstep(0.15, .4, sceneBright)));
+    col.rgb =  (col.rgb * step(1., colorset.x)) + step(colorset.x, 1.) * (contrast(col.rgb * 1.5 * smoothstep(0.12, 0.3, sceneBright), mix(3., 1.2, smoothstep(0.1, .3, sceneBright))));
         // in linear space
         //col = col*col;
 
@@ -206,10 +209,10 @@ void main()
     vec2 spot = (2.0 * gl_FragCoord.xy - resolution.xy) / min(resolution.x, resolution.y);
     float c = 0.5 * resolution.x / resolution.y;
     float baseScale = 15. * length(spot) - 3.;
-    float scale = 35.;
+    float scale = 30.;
     scale = scale + step(baseScale, 8.) * 20.;
     scale = scale + step(baseScale, 5.) * 80.;
-    scale = scale + step(baseScale, 3.) * 100.;
+    scale = scale + step(baseScale, 3.) * 200.;
 
     vec4 vg = voronoi(scale * p, scale, vec2(0.70, 0.), tDiffuse);
     vec4 vr = voronoi(scale * p, scale, vec2(0.50, 12.), tDiffuse);
@@ -227,11 +230,11 @@ void main()
 
     vec3 col = (clamp(colg, vec3(0.), vec3(1.)) + clamp(colr, vec3(0.), vec3(1.)) + clamp(colb, vec3(0.), vec3(1.)));
     float modScale = baseScale / sceneBright;
-    //vec3 RodsAndCol = (smoothstep(0., 8., baseScale) * BlendSoftLight(colRods, col)) + (smoothstep(7., 0., baseScale) * col);
+    //vec3 RodsAndCol = (smoothstep(0., 8., baseScale) * BlendHardLight(colRods, col)) + (smoothstep(7., 0., baseScale) * col);
     vec3 RodsAndCol = BlendSoftLight(colRods, col);
-    col = mix(RodsAndCol, col, mix(0., 1.0, smoothstep(0.15, .5, sceneBright)));
+    col = mix(RodsAndCol, col, mix(0., 1.0, smoothstep(0.1, .42, sceneBright)));
     //col = col;
-    //vec3 col = colRods;
+    //col = colRods;
     //vec3 col =  clamp(colg, vec3(0.), vec3(1.));
 
     gl_FragColor = vec4(col, 1.0);
@@ -242,7 +245,8 @@ const afterImagePass = new THREE.ShaderMaterial({
 
         'damp': { value: .96 },
         'tOld': { value: renderTarget },
-        'tDiffuse': { value: cellsTexture }
+        'tDiffuse': { value: cellsTexture },
+        'sceneBright': { value: 0.0 }
 
     },
     vertexShader: /* glsl */`
@@ -262,23 +266,27 @@ const afterImagePass = new THREE.ShaderMaterial({
 		uniform sampler2D tOld;
 		uniform sampler2D tDiffuse;
 
+        uniform float sceneBright;
+
 		varying vec2 vUv;
 
 		vec4 when_gt( vec4 x, float y ) {
 
-			return max( sign( x - y ), 0.0 );
+			return max( sign( x - y ), 0.8 );
 
 		}
 
 		void main() {
 
-			//vec4 texelOld = texture2D( tOld, vUv );
+			vec4 texelOld = texture2D( tOld, vUv );
 			vec4 texelNew = texture2D( tDiffuse, vUv);
 
-			//texelOld *= damp * when_gt( texelOld, 0.1 );
+			texelOld *= mix(.8, 0.99, smoothstep(0.1, 0.7, sceneBright)) * when_gt( texelOld, 0.1 );
+            vec4 invert = step(texelNew, texelOld);
+            invert.rgb = 1.0 - invert.rgb;
 
-			//gl_FragColor = max(texelNew, texelOld);
-            gl_FragColor = texelNew;
+			gl_FragColor = max(invert, texelOld);
+            //gl_FragColor = texelNew;
 
 		}`
 
@@ -287,9 +295,11 @@ const afterImagePass = new THREE.ShaderMaterial({
 
 document.addEventListener("mousedown", function (e) {
     animating = false;
+    video.pause();
 });
 document.addEventListener("mouseup", function (e) {
     animating = true;
+    video.play();
 });
 
 let frame = 0;
@@ -307,7 +317,7 @@ eyeScene.add(eyePlane);
 const reader = new FileReader();
 
 let luminosity = 0;
-let lumSampleRate = 5;
+let lumSampleRate = 3;
 let lumSampleCount = 0;
 
 
@@ -325,27 +335,34 @@ function animate(time) {
         let t = renderTarget;
         renderTarget = renderTarget2;
         renderTarget2 = t;
-        //quad.material.map = renderTarget2.texture;
+        quad.material.map = renderTarget2.texture;
         eyePass.uniforms.tDiffuse.value = renderTarget2.texture;
         afterImagePass.uniforms.tOld.value = renderTarget.texture;
         if (lumSampleCount % lumSampleRate == 0) {
-            renderer.readRenderTargetPixels(renderTarget2, width / 5, height / 3, 50, 50, pixelData0);
-            renderer.readRenderTargetPixels(renderTarget2, width / 2, height / 3, 50, 50, pixelData1);
-            renderer.readRenderTargetPixels(renderTarget2, width - width / 5, height / 3, 50, 50, pixelData2);
-            renderer.readRenderTargetPixels(renderTarget2, width / 5, height - height / 3, 50, 50, pixelData3);
-            renderer.readRenderTargetPixels(renderTarget2, width / 2, height - height / 3, 50, 50, pixelData4);
-            renderer.readRenderTargetPixels(renderTarget2, width - width / 5, height - height / 3, 50, 50, pixelData5);
-            for (let p = 0; p < 10000; p++) {
+            renderer.readRenderTargetPixels(renderTarget2, width / 4, height / 4, 40, 40, pixelData0);
+            renderer.readRenderTargetPixels(renderTarget2, width / 2, height / 4, 40, 40, pixelData1);
+            renderer.readRenderTargetPixels(renderTarget2, width - width / 4, height / 4, 40, 40, pixelData2);
+            renderer.readRenderTargetPixels(renderTarget2, width / 4, height - height / 4, 40, 40, pixelData3);
+            renderer.readRenderTargetPixels(renderTarget2, width / 2, height - height / 4, 40, 40, pixelData4);
+            renderer.readRenderTargetPixels(renderTarget2, width - width / 4, height - height / 4, 40, 40, pixelData5);
+            renderer.readRenderTargetPixels(renderTarget2, width / 4, height - height / 2, 40, 40, pixelData6);
+            renderer.readRenderTargetPixels(renderTarget2, width / 2, height - height / 2, 40, 40, pixelData7);
+            renderer.readRenderTargetPixels(renderTarget2, width - width / 4, height / 2, 40, 40, pixelData8);
+            for (let p = 0; p < 6400; p++) {
                 luminosity += pixelData0[p];
                 luminosity += pixelData1[p];
                 luminosity += pixelData2[p];
                 luminosity += pixelData3[p];
                 luminosity += pixelData4[p];
                 luminosity += pixelData5[p];
+                luminosity += pixelData6[p];
+                luminosity += pixelData7[p];
+                luminosity += pixelData8[p];
             }
-            luminosity = luminosity / 60000;
+            luminosity = luminosity / 57600;
             eyePass.uniforms.sceneBright.value = luminosity;
-            console.log(luminosity);
+            afterImagePass.uniforms.sceneBright.value = luminosity;
+            //console.log(luminosity);
         }
         lumSampleCount++;
         frame += 0.000526;
