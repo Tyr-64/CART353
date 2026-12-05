@@ -1,13 +1,6 @@
 "use strict";
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FlyControls } from 'three/addons/controls/FlyControls.js';
-import { FirstPersonControls } from 'three/addons/controls/FirstPersonControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { HalftoneShader } from 'three/addons/shaders/HalftoneShader.js';
-import { eyeShader } from '/shaders/eyeShader.js';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 const width = 1280;
 const height = 720;
@@ -25,13 +18,6 @@ const pixelData6 = new Float32Array(6400);
 const pixelData7 = new Float32Array(6400);
 const pixelData8 = new Float32Array(6400);
 
-
-const gui = new GUI();
-
-
-
-
-
 const scene = new THREE.Scene();
 const darkBlue = new THREE.Color().setRGB(0, 0, 130);
 scene.background = darkBlue;
@@ -45,16 +31,16 @@ const DeltaTime = new THREE.Timer();
 const video = document.createElement("video");
 video.setAttribute("width", "1280");
 video.setAttribute("height", "720");
-video.src = "/media/counterStrike.mp4";
+video.src = "/media/Dashboardpxl.mp4";
 video.loop = true;
 video.play();
 const cellsVid = video;
-document.body.appendChild(video);
+//document.body.appendChild(video);
 
 
 navigator.mediaDevices.enumerateDevices();
 
-const constraints = { video: { deviceID: { exact: '28b7e03c5dcdf56f837da7991b70f22fbfe21eb036f80c94fd667f5a6a3a0cbf' } } };
+//const constraints = { video: { deviceID: { exact: '28b7e03c5dcdf56f837da7991b70f22fbfe21eb036f80c94fd667f5a6a3a0cbf' } } };
 
 // navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
 
@@ -108,6 +94,7 @@ scene.add(cone);
 cone.position.z = -10;
 cone.position.x = 3;
 
+
 const eyePass = new THREE.ShaderMaterial({
     uniforms: {
         'tDiffuse': { value: renderTarget2 },
@@ -115,7 +102,16 @@ const eyePass = new THREE.ShaderMaterial({
         'resolution': { value: [1280, 720] },
         'cellTex': { value: cellsTexture },
         'iTime': { value: 0.0 },
-        'sceneBright': { value: 0.5 }
+        'sceneBright': { value: 0.5 },
+        'coneRodWeight': { value: 0. },
+        'coneScale': { value: 0.5 },
+        'rodScale': { value: 0.5 },
+        'foveaSize': { value: 0.5 },
+        'deut': { value: 0. },
+        'protan': { value: 0. },
+        'tritan': { value: 0. },
+        'coneAmount': { value: 1. },
+        'rodAmount': { value: 1. }
 
     },
     vertexShader: `
@@ -137,6 +133,22 @@ const eyePass = new THREE.ShaderMaterial({
     uniform vec2 resolution;
 
     uniform float iTime;
+
+    uniform float coneRodWeight;
+
+    uniform float coneScale;
+
+    uniform float rodScale;
+
+    uniform float foveaSize;
+
+    uniform float coneAmount;
+
+    uniform float rodAmount;
+
+    uniform float deut;
+    uniform float protan;
+    uniform float tritan;
 
     vec3 contrast (vec3 adjust, float contrast){
     adjust.rgb = ((adjust.rgb - 0.5) * max(contrast, 0.)) + 0.5;
@@ -174,11 +186,13 @@ vec4 voronoi(in vec2 x, float scale, vec2 colorset, sampler2D tex) {
     col.g = clamp((step(.66, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.g;
     col.r = clamp((step(colorset.x, .66) * step(.33, colorset.x) + step(1., colorset.x)), 0., 1.) * Startcol.r;
     col.b = clamp((step(colorset.x, .33) + step(1., colorset.x)), 0., 1.) * Startcol.b;
-    col.rgb = (col.rgb * step(colorset.x, 1.)) + step(1., colorset.x) * contrast(col.rgb + contrast((6. * col.rgb), .5), 5.8);
-    //col.rgb = contrast(col.rgb + (step(colorset.x, 1.) * (col.rgb / 2.)), mix(2., 0.7, smoothstep(0.15, .3, sceneBright)));
-    //col.rgb = contrast((step(colorset.x, 1.) * smoothstep(0., smoothstep(0.15, .3, sceneBright), col.rgb) + smoothstep(0., smoothstep(0.15, .3, sceneBright), col.rgb)), mix(2., 1., smoothstep(0.15, .3, sceneBright)));
-    //col.rgb = contrast(smoothstep(vec3(smoothstep(0.5, 2., sceneBright)), vec3(1.), col.rgb), 0.5);
-    col.rgb =  (col.rgb * step(1., colorset.x)) + step(colorset.x, 1.) * (contrast(col.rgb * 1.2 * smoothstep(0.12, 0.3, sceneBright), mix(3.1, 1.2, smoothstep(0.1, .3, sceneBright))));
+    //rods contrast adjust
+    col.rgb = (col.rgb * step(colorset.x, 1.)) + step(1., colorset.x) * contrast(col.rgb + contrast((6. * col.rgb), .3), 4.);
+    //cones contrast adjust
+    col.rgb =  (col.rgb * step(1., colorset.x)) + step(colorset.x, 1.) * (contrast(col.rgb * 1.25 * smoothstep(0.12, 0.3, sceneBright), mix(3.1, 1.2, smoothstep(0.15, .4, sceneBright))));
+    col.r = step(colorset.x, 1.) * protan * ((col.g + col.b) / 2.) + step(colorset.x, 1.) * mix(1., 0., protan) * col.r + col.r * step(1., colorset.x);
+    col.g = step(colorset.x, 1.) * deut * ((col.r + col.b) / 2.) + step(colorset.x, 1.) * mix(1., 0., deut) * col.g + col.g * step(1., colorset.x);
+    col.b = step(colorset.x, 1.) * tritan * ((col.g + col.r) / 2.) + step(colorset.x, 1.) * mix(1., 0., tritan) * col.b + col.b * step(1., colorset.x);
         // in linear space
         //col = col*col;
 
@@ -201,33 +215,33 @@ void main()
     vec2  p = gl_FragCoord.xy / resolution.y;
     vec2 spot = (2.0 * gl_FragCoord.xy - resolution.xy) / min(resolution.x, resolution.y);
     float c = 0.5 * resolution.x / resolution.y;
-    float baseScale = 15. * length(spot) - 3.;
-    float scale = 30.;
-    scale = scale + step(baseScale, 8.) * 10.;
-    scale = scale + step(baseScale, 7.) * 30.;
-    scale = scale + step(baseScale, 6.) * 40.;
-    scale = scale + step(baseScale, 5.) * 50.;
-    scale = scale + step(baseScale, 4.) * 60.;
-    scale = scale + step(baseScale, 3.) * 70.;
+    float baseScale = 15. * length(spot) - foveaSize;
+    float scale = 30. * coneAmount;
+    scale = scale + step(baseScale, 8.) * 10.* coneAmount;
+    scale = scale + step(baseScale, 7.) * 30.* coneAmount;
+    scale = scale + step(baseScale, 6.) * 40.* coneAmount;
+    scale = scale + step(baseScale, 5.) * 50.* coneAmount;
+    scale = scale + step(baseScale, 4.) * 60.* coneAmount;
+    scale = scale + step(baseScale, 3.) * 100.* coneAmount;
 
     vec4 vg = voronoi(scale * p, scale, vec2(0.70, 0.), tDiffuse);
     vec4 vr = voronoi(scale * p, scale, vec2(0.50, 12.), tDiffuse);
     vec4 vb = voronoi(scale * p, scale, vec2(.20, 22.), tDiffuse);
-    vec4 vRods = voronoi(80. * p, 80., vec2(2., 25.), tDiffuse);
+    vec4 vRods = voronoi(70. * rodAmount * p, 70. * rodAmount, vec2(2., 25.), tDiffuse);
 
     // gamma
-    vec3 colg = sqrt(vg.yzw) * 1.0 - 0.6 * vg.x;
-    vec3 colr = sqrt(vr.yzw) * 1.0 - 0.6 * vr.x;
-    vec3 colb = sqrt(vb.yzw) * 1.0 - 0.6 * vb.x;
-    vec3 colRods = grey(sqrt(vRods.yzw) * 1.0 - .8 * vRods.x);
-    colRods = clamp(colRods, vec3(0.), vec3(1.));
+    vec3 colg = sqrt(vg.yzw) * 1.0 - (0.5 + coneScale) * vg.x;
+    vec3 colr = sqrt(vr.yzw) * 1.0 - (0.5 + coneScale) * vr.x;
+    vec3 colb = sqrt(vb.yzw) * 1.0 - (0.5 + coneScale) * vb.x;
+    vec3 colRods = grey(sqrt(vRods.yzw) * 1.0 - (.8 + rodScale) * vRods.x);
+    //colRods = clamp(colRods, vec3(0.), vec3(1.));
     //colRods = vec3((colRods.r * smoothstep(0., .7, colRods.r)), (colRods.g * smoothstep(0., .7, colRods.g)), (colRods.b * smoothstep(0., .7, colRods.b)));
+    
     //vec3 colr = sqrt(vr.yzw);
 
     vec3 col = (clamp(colg, vec3(0.), vec3(1.)) + clamp(colr, vec3(0.), vec3(1.)) + clamp(colb, vec3(0.), vec3(1.)));
-    float modScale = baseScale / sceneBright;
-    //vec3 RodsAndCol = (smoothstep(0., 8., baseScale) * BlendHardLight(colRods, col)) + (smoothstep(7., 0., baseScale) * col);
-    col = mix(colRods, col, mix(0., 1.0, smoothstep(0.1, .42, sceneBright)));
+    //vec3 RodsAndCol = (smoothstep(0., 8., baseScale) * colRods) + (smoothstep(7., 0., baseScale) * col);
+    col = mix((smoothstep(0., 9.3, baseScale) * colRods), col, mix(0., 1.0, smoothstep(0.1, .42, sceneBright * coneRodWeight)));
     //col = col;
     //col = RodsAndCol;
     //vec3 col =  clamp(colg, vec3(0.), vec3(1.));
@@ -291,11 +305,11 @@ const afterImagePass = new THREE.ShaderMaterial({
 
 });
 
-document.addEventListener("mousedown", function (e) {
+document.addEventListener("keydown", function (e) {
     animating = false;
     video.pause();
 });
-document.addEventListener("mouseup", function (e) {
+document.addEventListener("keyup", function (e) {
     animating = true;
     video.play();
 });
@@ -323,6 +337,24 @@ let luminosity = 0;
 let lumSampleRate = 3;
 let lumSampleCount = 0;
 let oldLum = 0;
+
+
+
+
+const gui = new GUI();
+const cellFolder = gui.addFolder('Cell Parameters | SPACEBAR TO PAUSE');
+cellFolder.add(eyePass.uniforms.coneRodWeight, 'value', 0, 2).name('Cone vs Rod Weight').setValue(1);
+cellFolder.add(eyePass.uniforms.coneAmount, 'value', 0.1, 2).name('Amount of cone cells').setValue(1);
+cellFolder.add(eyePass.uniforms.rodAmount, 'value', 0.1, 2).name('Amount of rod cells').setValue(1);
+cellFolder.add(eyePass.uniforms.coneScale, 'value', -1, 1).name('Cone cell scale/overlap').setValue(0);
+cellFolder.add(eyePass.uniforms.rodScale, 'value', -1, 1).name('Rod cell scale/overlap').setValue(0);
+cellFolder.add(eyePass.uniforms.foveaSize, 'value', -2, 8).name('Fovea Size').setValue(2);
+const colorBlindFolder = gui.addFolder("Colorblind (NOT PERFECT IT'S IN RGB)");
+colorBlindFolder.add(eyePass.uniforms.deut, 'value', 0, 1).name('Deuteranopia').setValue(0);
+colorBlindFolder.add(eyePass.uniforms.protan, 'value', 0, 1).name('Protanopia').setValue(0);
+colorBlindFolder.add(eyePass.uniforms.tritan, 'value', 0, 1).name('Tritanopia').setValue(0);
+
+
 
 
 
@@ -357,10 +389,9 @@ function animate(time) {
                 luminosity += pixelData6[p];
                 luminosity += pixelData7[p];
                 luminosity += pixelData8[p];
+                //luminosity += Math.max(pixelData0[p], pixelData1[p], pixelData2[p], pixelData3[p], pixelData4[p], pixelData5[p], pixelData6[p], pixelData7[p], pixelData8[p]);
             }
             luminosity = luminosity / 57600;
-
-            console.log(oldLum - luminosity);
         }
         //renderer.setRenderTarget(renderTarget2);
         renderer.render(bufferScene, Ocamera);
@@ -383,7 +414,9 @@ function animate(time) {
         }
         lumSampleCount++;
         frame += 0.000526;
-        //console.log(frame);
+        if (frame > 20) {
+            frame = 0;
+        }
         renderer.setRenderTarget(null);
         renderer.render(eyeScene, Ocamera);
     }
